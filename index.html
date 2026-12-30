@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TIME BOMB // CYBERPUNK ONLINE</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Noto+Sans+JP:wght@400;500;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet" />
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- Firebase v10 Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Orbitron"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+            sans: ['"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            cyberbg: '#05050a',
+            cyberpanel: '#0a0b16',
+            cyanneon: '#00f3ff',
+            magentaneon: '#ff007f',
+            yellowneon: '#fcee0a',
+            reddanger: '#ff1744',
+          },
+          animation: {
+            'blink-danger': 'blinkDanger 0.7s infinite alternate',
+            'fade-in': 'fadeIn 0.2s ease-out',
+            'pop-in': 'popIn 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+            'shake-hard': 'shakeHard 0.55s cubic-bezier(.36,.07,.19,.97) both',
+            'pulse-glow': 'pulseGlow 2s infinite ease-in-out',
+          },
+          keyframes: {
+            blinkDanger: {
+              '0%': { boxShadow: '0 0 10px #ff1744, inset 0 0 10px #ff174444', borderColor: '#ff1744' },
+              '100%': { boxShadow: '0 0 28px #ff1744, inset 0 0 20px #ff174488', borderColor: '#ff8a9e' }
+            },
+            fadeIn: {
+              '0%': { opacity: '0', transform: 'translateY(6px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' }
+            },
+            popIn: {
+              '0%': { opacity: '0', transform: 'scale(0.65)' },
+              '100%': { opacity: '1', transform: 'scale(1)' }
+            },
+            shakeHard: {
+              '10%, 90%': { transform: 'translate3d(-3px, 2px, 0)' },
+              '20%, 80%': { transform: 'translate3d(5px, -3px, 0)' },
+              '30%, 50%, 70%': { transform: 'translate3d(-7px, 4px, 0)' },
+              '40%, 60%': { transform: 'translate3d(7px, -4px, 0)' }
+            },
+            pulseGlow: {
+              '0%, 100%': { opacity: '1' },
+              '50%': { opacity: '0.68' }
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-base: #05050a;
+      --bg-panel: #0a0b16;
+      --neon-cyan: #00f3ff;
+      --neon-magenta: #ff007f;
+      --neon-yellow: #fcee0a;
+      --neon-red: #ff1744;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: #e2f1f8;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(0, 243, 255, 0.09) 0%, transparent 40%),
+        radial-gradient(circle at 88% 85%, rgba(255, 0, 127, 0.09) 0%, transparent 42%),
+        linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    /* スキャンラインオーバーレイ */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.14) 0px,
+        rgba(0, 0, 0, 0.14) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.42;
+    }
+
+    /* 入力欄はテキスト選択を許可 */
+    input, textarea, select { user-select: text; }
+
+    /* 斜めカット（clip-path） */
+    .cyber-clip {
+      clip-path: polygon(
+        14px 0, 100% 0, 100% calc(100% - 14px),
+        calc(100% - 14px) 100%, 0 100%, 0 14px
+      );
+    }
+    .cyber-clip-sm {
+      clip-path: polygon(
+        8px 0, 100% 0, 100% calc(100% - 8px),
+        calc(100% - 8px) 100%, 0 100%, 0 8px
+      );
+    }
+
+    /* ネオン発光ボーダー */
+    .border-cyan-glow {
+      border: 1px solid rgba(0, 243, 255, 0.6);
+      box-shadow: 0 0 14px rgba(0, 243, 255, 0.2), inset 0 0 10px rgba(0, 243, 255, 0.06);
+    }
+    .border-magenta-glow {
+      border: 1px solid rgba(255, 0, 127, 0.65);
+      box-shadow: 0 0 14px rgba(255, 0, 127, 0.22), inset 0 0 10px rgba(255, 0, 127, 0.07);
+    }
+    .border-yellow-glow {
+      border: 1px solid rgba(252, 238, 10, 0.72);
+      box-shadow: 0 0 16px rgba(252, 238, 10, 0.22), inset 0 0 12px rgba(252, 238, 10, 0.08);
+    }
+    .border-red-glow {
+      border: 1px solid rgba(255, 23, 68, 0.85);
+      box-shadow: 0 0 18px rgba(255, 23, 68, 0.35), inset 0 0 12px rgba(255, 23, 68, 0.14);
+    }
+
+    /* 導火線カード裏面：デジタル回路パターン */
+    .card-circuit-back {
+      background-color: #09111e;
+      background-image:
+        linear-gradient(135deg, rgba(0, 243, 255, 0.12) 25%, transparent 25%),
+        linear-gradient(225deg, rgba(0, 243, 255, 0.08) 25%, transparent 25%),
+        linear-gradient(45deg, rgba(255, 0, 127, 0.08) 25%, transparent 25%),
+        linear-gradient(315deg, rgba(0, 243, 255, 0.05) 25%, #09111e 25%);
+      background-position: 10px 0, 10px 0, 0 0, 0 0;
+      background-size: 20px 20px;
+      border: 1px solid rgba(0, 243, 255, 0.45);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7), inset 0 0 12px rgba(0, 243, 255, 0.1);
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .card-circuit-back.cuttable:hover,
+    .card-circuit-back.cuttable:active {
+      border-color: #fcee0a;
+      transform: translateY(-4px) scale(1.06);
+      box-shadow: 0 0 18px rgba(252, 238, 10, 0.55), inset 0 0 12px rgba(252, 238, 10, 0.25);
+    }
+
+    /* スライドドロワー */
+    .drawer-backdrop { transition: opacity 0.25s ease; }
+    .drawer-panel { transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+
+    /* スクロールバー */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #05050a; }
+    ::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.35); border-radius: 2px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans selection:bg-cyanneon/30 selection:text-cyanneon">
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[90] flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
+
+  <!-- ==================== MAIN WRAPPER ==================== -->
+  <main class="flex-1 w-full max-w-lg mx-auto px-3 py-4 sm:py-6 flex flex-col relative z-10">
+
+    <!-- 1. HOME SCREEN（サインイン画面 / ジャストワン！オンライン準拠レイアウト） -->
+    <section id="screenHome" class="flex-1 flex flex-col justify-center animate-fade-in">
+      <!-- サブタイトル -->
+      <p class="text-center text-xs sm:text-sm font-mono text-cyanneon/85 mb-4 tracking-wide px-2 leading-relaxed">
+        // 誰がボマーか見抜け！心理戦オンラインボードゲーム
+      </p>
+
+      <!-- メインカード -->
+      <div class="cyber-clip bg-cyberpanel/95 border-cyan-glow p-5 sm:p-6 space-y-5">
+        <!-- タイトル + 右上メニュー -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 cyber-clip-sm bg-gradient-to-br from-magentaneon to-reddanger flex items-center justify-center shadow-[0_0_14px_rgba(255,0,127,0.5)] shrink-0">
+              <i class="fa-solid fa-bomb text-white text-lg"></i>
+            </div>
+            <div>
+              <h1 class="font-display text-xl sm:text-2xl font-black tracking-wider text-white leading-none">
+                TIME <span class="text-cyanneon">BOMB</span>
+              </h1>
+              <span id="homeModeBadge" class="inline-block mt-1 text-[9px] font-mono px-1.5 py-0.5 bg-yellowneon/15 text-yellowneon border border-yellowneon/50 tracking-wider">DEMO MODE</span>
+            </div>
+          </div>
+          <button onclick="openDrawer()" aria-label="メニューを開く"
+            class="w-10 h-10 cyber-clip-sm bg-cyberbg border border-cyanneon/60 hover:bg-cyanneon/15 text-cyanneon flex items-center justify-center transition active:scale-95 shrink-0">
+            <i class="fa-solid fa-bars text-lg"></i>
+          </button>
+        </div>
+
+        <!-- ニックネーム -->
+        <div>
+          <label for="inputPlayerName" class="block text-xs font-mono font-bold text-cyanneon mb-1.5">
+            ニックネーム
+          </label>
+          <input id="inputPlayerName" type="text" maxlength="12" placeholder="例: そえた / K_01"
+            class="w-full px-4 py-3 bg-cyberbg border border-cyanneon/50 focus:border-cyanneon focus:outline-none text-white font-mono text-sm placeholder-slate-600 transition" />
+        </div>
+
+        <!-- 新しく部屋をつくる（マスター） -->
+        <button onclick="createRoom()"
+          class="w-full py-3.5 cyber-clip-sm bg-gradient-to-r from-magentaneon to-[#d9006c] hover:brightness-110 text-white font-bold text-sm sm:text-base tracking-wide shadow-[0_0_18px_rgba(255,0,127,0.38)] transition active:scale-[0.98] flex items-center justify-center gap-2">
+          <i class="fa-solid fa-plus-circle"></i>
+          新しく部屋をつくる（マスター）
+        </button>
+
+        <div class="border-t border-cyanneon/20"></div>
+
+        <!-- 4桁のルームコードで入室（横並び） -->
+        <div>
+          <label for="inputRoomCode" class="block text-xs font-mono font-bold text-yellowneon mb-1.5">
+            4桁のルームコードで入室
+          </label>
+          <div class="flex gap-2">
+            <input id="inputRoomCode" type="text" maxlength="6" placeholder="7 1 5 6"
+              class="flex-1 min-w-0 px-3 py-3 bg-cyberbg border border-yellowneon/50 focus:border-yellowneon focus:outline-none text-white font-display font-bold text-center text-lg tracking-[0.25em] uppercase placeholder-slate-600 transition" />
+            <button onclick="joinRoom()"
+              class="px-5 py-3 cyber-clip-sm bg-cyanneon hover:brightness-110 text-cyberbg font-black text-sm tracking-wider shadow-[0_0_14px_rgba(0,243,255,0.3)] transition active:scale-[0.98] shrink-0">
+              入室
+            </button>
+          </div>
+        </div>
+
+        <!-- 前回の部屋が残っています枠 -->
+        <div id="savedSessionCard" class="hidden cyber-clip-sm bg-[#0b1326] border border-cyanneon/50 p-4 space-y-2.5">
+          <p class="text-xs font-mono font-bold text-cyanneon flex items-center gap-1.5">
+            <i class="fa-solid fa-clock-rotate-left"></i> 前回の部屋が残っています
+          </p>
+          <button onclick="reenterSavedSession(false)"
+            class="w-full py-3 cyber-clip-sm bg-cyberbg border border-cyanneon/70 hover:bg-cyanneon/15 text-cyanneon font-bold text-sm transition active:scale-[0.98]">
+            ルーム <span id="savedRoomCode" class="font-display tracking-widest text-white">----</span> に再度入る
+          </button>
+          <button onclick="reenterSavedSession(true)"
+            class="w-full py-3 cyber-clip-sm bg-gradient-to-r from-magentaneon to-[#c70063] hover:brightness-110 text-white font-bold text-sm shadow-[0_0_14px_rgba(255,0,127,0.3)] transition active:scale-[0.98] flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-crown text-yellowneon"></i> マスターとして再度入る
+          </button>
+        </div>
+
+        <!-- 準備ステータス -->
+        <p id="homeReadyStatus" class="text-center text-xs font-mono text-emerald-400 pt-1">
+          準備OK！
+        </p>
+      </div>
+    </section>
+
+    <!-- 2. LOBBY SCREEN（ロビー待機画面 / ジャストワン！オンライン準拠レイアウト） -->
+    <section id="screenLobby" class="hidden flex-1 flex flex-col gap-3.5 animate-fade-in">
+      <!-- サブタイトル -->
+      <p class="text-center text-[11px] font-mono text-cyanneon/75 tracking-wide">
+        // 誰がボマーか見抜け！心理戦オンラインボードゲーム
+      </p>
+
+      <!-- ヘッダーバー（左: ルームXXXX / 右: 更新 & ≡） -->
+      <div class="cyber-clip-sm bg-cyberpanel border-cyan-glow px-4 py-3 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 font-mono font-bold text-white text-base sm:text-lg leading-none">
+            <span>ルーム：</span>
+            <span id="lobbyRoomCode" class="font-display text-yellowneon tracking-widest drop-shadow-[0_0_8px_rgba(252,238,10,0.45)]">----</span>
+          </div>
+          <p class="text-[11px] font-mono text-slate-400 mt-1">ロビー待機中</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="manualSync()" class="px-3 py-2 cyber-clip-sm bg-cyberbg border border-cyanneon/60 hover:bg-cyanneon/15 text-cyanneon font-mono text-xs font-bold flex items-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-rotate"></i> 更新
+          </button>
+          <button onclick="openDrawer()" aria-label="メニューを開く" class="w-9 h-9 cyber-clip-sm bg-cyberbg border border-cyanneon/70 hover:bg-cyanneon/15 text-cyanneon flex items-center justify-center transition active:scale-95">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 友達を招待（QRコード・URL） -->
+      <div class="cyber-clip bg-[#10101e] border border-dashed border-yellowneon/70 p-4 space-y-3">
+        <p class="text-xs font-mono font-bold text-yellowneon flex items-center gap-1.5">
+          <i class="fa-solid fa-link"></i> 友達を招待（QRコード・URL）
+        </p>
+        <div class="flex items-center gap-3">
+          <!-- 左：QRコード -->
+          <div class="bg-white p-2 rounded shrink-0 text-center border-2 border-yellowneon/80">
+            <div id="lobbyQrContainer" class="w-[104px] h-[104px] flex items-center justify-center"></div>
+            <p class="text-[9px] font-bold text-slate-800 mt-1 leading-none">スマホで読み取り</p>
+          </div>
+          <!-- 右：URL・コピー・LINE/SNS -->
+          <div class="flex-1 min-w-0 space-y-2">
+            <div class="bg-cyberbg border border-slate-700 px-2.5 py-2 text-[10px] font-mono text-cyanneon break-all leading-snug max-h-14 overflow-y-auto" id="lobbyShareUrlText">
+              ---
+            </div>
+            <button onclick="copyRoomLink()" class="w-full py-2 cyber-clip-sm bg-cyberbg border border-cyanneon/60 hover:bg-cyanneon/15 text-cyanneon font-mono font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+              <i class="fa-solid fa-copy"></i> URLをコピー
+            </button>
+            <button onclick="shareToLine()" class="w-full py-2 cyber-clip-sm bg-[#06c755] hover:brightness-110 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+              <i class="fa-brands fa-line text-sm"></i> LINE・SNSで送る
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 参加メンバー + 設定パネル -->
+      <div class="cyber-clip bg-cyberpanel border-cyan-glow p-4 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-mono font-bold text-white flex items-center gap-2">
+            <span>参加メンバー（<span id="lobbyPlayerCount" class="text-cyanneon">0</span>人）</span>
+          </h2>
+          <button id="btnAddBot" onclick="addDemoBot()" class="hidden px-2.5 py-1.5 cyber-clip-sm bg-yellowneon/15 hover:bg-yellowneon/25 border border-yellowneon/70 text-yellowneon text-[10px] font-mono font-bold transition active:scale-95">
+            + DEMO用BOT追加
+          </button>
+        </div>
+
+        <div id="lobbyPlayerList" class="space-y-2"></div>
+
+        <!-- マスター専用：2列グリッド設定 -->
+        <div id="hostSettingsPanel" class="hidden space-y-3 pt-2 border-t border-cyanneon/20">
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            4〜8人推奨。ボムは1枚、解除カードは参加人数と同じ枚数が山札に入ります。
+          </p>
+          <div class="grid grid-cols-2 gap-2.5 text-xs font-mono">
+            <div>
+              <label class="block text-slate-300 mb-1">ゲームモード</label>
+              <select id="settingInitialHand" class="w-full px-2.5 py-2 bg-cyberbg border border-cyanneon/40 text-white focus:border-cyanneon focus:outline-none">
+                <option value="5" selected>標準（4ラウンド:5→2）</option>
+                <option value="4">時短（3ラウンド:4→2）</option>
+                <option value="6">長期（5ラウンド:6→2）</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-300 mb-1">役職バランス</label>
+              <select id="settingRoleMode" class="w-full px-2.5 py-2 bg-cyberbg border border-cyanneon/40 text-white focus:border-cyanneon focus:outline-none">
+                <option value="standard" selected>公式推奨配分</option>
+                <option value="1bomber">ボマー1人固定</option>
+                <option value="2bomber">ボマー2人固定</option>
+              </select>
+            </div>
+          </div>
+
+          <button onclick="startGame()" class="w-full py-3.5 cyber-clip-sm bg-gradient-to-r from-magentaneon to-reddanger hover:brightness-110 text-white font-display font-black text-sm tracking-widest shadow-[0_0_20px_rgba(255,0,127,0.4)] transition active:scale-[0.98]">
+            ゲームスタート！（4人以上推奨）
+          </button>
+        </div>
+
+        <!-- ゲスト待機表示 -->
+        <div id="guestWaitingPanel" class="hidden text-center py-4 border-t border-cyanneon/20 space-y-1.5">
+          <i class="fa-solid fa-satellite-dish text-cyanneon text-xl animate-pulse-glow"></i>
+          <p class="text-xs font-mono text-slate-300">マスターのゲーム開始を待機中...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. GAME SCREEN -->
+    <section id="screenGame" class="hidden flex-1 flex flex-col gap-3 animate-fade-in">
+      <!-- ヘッダーバー -->
+      <div class="cyber-clip-sm bg-cyberpanel border-cyan-glow px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div class="font-mono text-xs min-w-0">
+          <span class="text-slate-400">ROOM:</span>
+          <span id="gameRoomCode" class="font-display font-bold text-yellowneon tracking-widest">----</span>
+          <span class="mx-1.5 text-slate-600">|</span>
+          <span class="text-cyanneon font-bold">R<span id="statRound">1</span>/<span id="statMaxRounds">4</span></span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="manualSync()" class="px-2.5 py-1.5 cyber-clip-sm bg-cyberbg border border-cyanneon/60 text-cyanneon font-mono text-[11px] font-bold">
+            <i class="fa-solid fa-rotate"></i>
+          </button>
+          <button onclick="openDrawer()" aria-label="メニューを開く" class="w-8 h-8 cyber-clip-sm bg-cyberbg border border-cyanneon/70 text-cyanneon flex items-center justify-center">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- HUD ステータス -->
+      <div class="cyber-clip-sm bg-cyberpanel border border-cyanneon/30 p-2.5">
+        <div class="grid grid-cols-3 gap-2 text-center font-mono">
+          <div class="bg-cyberbg border border-yellowneon/35 py-1.5">
+            <p class="text-[9px] text-slate-400">残りカット</p>
+            <p id="statCutsLeft" class="font-display text-lg font-black text-yellowneon">0</p>
+          </div>
+          <div class="bg-cyberbg border border-cyanneon/35 py-1.5">
+            <p class="text-[9px] text-slate-400">解除成功</p>
+            <p class="font-display text-lg font-black text-cyanneon"><span id="statDefused">0</span><span class="text-xs text-slate-500">/<span id="statDefuseTotal">4</span></span></p>
+          </div>
+          <div class="bg-cyberbg border border-magentaneon/35 py-1.5 px-1">
+            <p class="text-[9px] text-slate-400">ニッパー</p>
+            <p id="statTurnHolder" class="text-xs font-bold text-magentaneon truncate mt-1">---</p>
+          </div>
+        </div>
+        <div id="turnBanner" class="mt-2 px-2.5 py-1.5 text-center text-xs font-mono font-bold border">---</div>
+      </div>
+
+      <!-- 役職をチラ見（長押しボタン）＆ 自分の手札内訳 -->
+      <div class="cyber-clip-sm bg-cyberpanel border-magenta-glow p-3 space-y-2.5">
+        <button id="btnPeekRole"
+          onmousedown="startPeekRole()" onmouseup="endPeekRole()" onmouseleave="endPeekRole()"
+          ontouchstart="startPeekRole(event)" ontouchend="endPeekRole()" ontouchcancel="endPeekRole()"
+          class="w-full py-3 cyber-clip-sm bg-gradient-to-r from-magentaneon/85 to-[#b8005c] hover:brightness-110 text-white font-mono font-bold text-sm flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(255,0,127,0.35)] active:scale-[0.98] transition select-none">
+          <i class="fa-solid fa-eye"></i> 役職をチラ見（長押し）
+        </button>
+
+        <div class="grid grid-cols-3 gap-2 text-center font-mono">
+          <div class="bg-cyanneon/10 border border-cyanneon/40 py-1">
+            <span class="text-[9px] text-cyanneon block">解除(DEFUSE)</span>
+            <span id="myCountDefuse" class="font-display text-lg font-black text-cyanneon">0</span>
+          </div>
+          <div class="bg-reddanger/10 border border-reddanger/50 py-1">
+            <span class="text-[9px] text-reddanger block">ボム(BOMB)</span>
+            <span id="myCountBomb" class="font-display text-lg font-black text-reddanger">0</span>
+          </div>
+          <div class="bg-slate-800/70 border border-slate-600 py-1">
+            <span class="text-[9px] text-slate-300 block">しーん(EMPTY)</span>
+            <span id="myCountSafe" class="font-display text-lg font-black text-slate-200">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 宣言フォーム -->
+      <div class="cyber-clip-sm bg-cyberpanel border border-slate-700 p-2 flex items-center gap-2">
+        <span class="text-[10px] font-mono text-yellowneon shrink-0"><i class="fa-solid fa-bullhorn"></i></span>
+        <input id="inputDeclare" type="text" maxlength="30" placeholder="宣言例: 解除2・ボムなし"
+          class="flex-1 min-w-0 px-2.5 py-1.5 bg-cyberbg border border-slate-700 focus:border-yellowneon focus:outline-none text-xs font-mono text-white placeholder-slate-600" />
+        <button onclick="sendDeclaration()" class="px-3 py-1.5 bg-yellowneon text-cyberbg font-mono font-bold text-xs shrink-0 active:scale-95">送信</button>
+      </div>
+
+      <!-- プレイヤー＆導火線カード -->
+      <div id="gamePlayersGrid" class="space-y-2.5"></div>
+
+      <!-- ログ -->
+      <div class="cyber-clip-sm bg-cyberbg border border-cyanneon/30 p-2.5">
+        <p class="text-[10px] font-mono font-bold text-cyanneon mb-1"><i class="fa-solid fa-terminal"></i> SYSTEM LOG</p>
+        <div id="gameLogList" class="space-y-1 max-h-28 overflow-y-auto text-[11px] font-mono pr-1"></div>
+      </div>
+    </section>
+
+    <!-- 4. RESULT SCREEN -->
+    <section id="screenResult" class="hidden flex-1 flex flex-col justify-center py-4 animate-fade-in">
+      <div class="cyber-clip bg-cyberpanel border-cyan-glow p-5 space-y-5">
+        <div id="resultBanner" class="cyber-clip-sm text-center p-5 border">
+          <div id="resultIcon" class="text-5xl mb-2"></div>
+          <h2 id="resultTitle" class="font-display text-2xl font-black tracking-wider"></h2>
+          <p id="resultReason" class="font-mono text-xs mt-2 opacity-90"></p>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-mono font-bold text-cyanneon mb-2">// 正体公開</h3>
+          <div id="resultRolesList" class="space-y-2"></div>
+        </div>
+
+        <div class="flex flex-col gap-2.5">
+          <button id="btnPlayAgain" onclick="playAgain()" class="hidden w-full py-3.5 cyber-clip-sm bg-yellowneon text-cyberbg font-display font-black text-xs tracking-widest active:scale-[0.98]">
+            <i class="fa-solid fa-rotate-right mr-1"></i> ロビーに戻って再戦
+          </button>
+          <button onclick="goHomeKeepRoom()" class="w-full py-3 cyber-clip-sm bg-cyberbg border border-cyanneon/60 text-cyanneon font-mono font-bold text-xs">
+            ホーム画面に戻る（卓は維持）
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== HAMBURGER SLIDE DRAWER ==================== -->
+  <div id="drawerBackdrop" onclick="closeDrawer()" class="drawer-backdrop hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm opacity-0"></div>
+  <aside id="drawerPanel" class="drawer-panel fixed top-0 right-0 z-50 h-full w-[90%] max-w-sm bg-cyberpanel border-l border-cyanneon/60 shadow-[-10px_0_30px_rgba(0,243,255,0.18)] flex flex-col translate-x-full">
+    <div class="p-4 border-b border-cyanneon/30 flex items-center justify-between">
+      <div class="font-display text-sm font-black tracking-widest text-cyanneon flex items-center gap-2">
+        <i class="fa-solid fa-microchip"></i> MENU
+      </div>
+      <button onclick="closeDrawer()" class="w-8 h-8 border border-slate-700 hover:border-cyanneon text-slate-300 hover:text-cyanneon flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="grid grid-cols-3 border-b border-cyanneon/25 text-[11px] font-mono">
+      <button id="tabBtnActions" onclick="switchDrawerTab('actions')" class="py-2.5 text-center border-b-2 border-cyanneon text-cyanneon bg-cyanneon/10 font-bold">操作</button>
+      <button id="tabBtnRules" onclick="switchDrawerTab('rules')" class="py-2.5 text-center border-b-2 border-transparent text-slate-400">ルール</button>
+      <button id="tabBtnTest" onclick="switchDrawerTab('test')" class="py-2.5 text-center border-b-2 border-transparent text-slate-400">画像テスト</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <!-- TAB: ACTIONS -->
+      <div id="drawerTabActions" class="space-y-2.5 font-mono">
+        <button onclick="switchDrawerTab('rules')" class="w-full py-3 px-3.5 cyber-clip-sm bg-cyberbg border border-yellowneon/50 text-left text-yellowneon flex items-center gap-3">
+          <i class="fa-solid fa-book-open w-5 text-base"></i>
+          <div><p class="font-bold">ルール説明</p><p class="text-[10px] text-slate-400">勝利条件・進行・人数構成</p></div>
+        </button>
+
+        <button onclick="copyRoomLink()" class="w-full py-3 px-3.5 cyber-clip-sm bg-cyberbg border border-cyanneon/50 text-left text-cyanneon flex items-center gap-3">
+          <i class="fa-solid fa-copy w-5 text-base"></i>
+          <div><p class="font-bold">招待URLをコピー</p><p class="text-[10px] text-slate-400">友達をこの部屋へ招待</p></div>
+        </button>
+
+        <button onclick="goHomeKeepRoom()" class="w-full py-3 px-3.5 cyber-clip-sm bg-cyberbg border border-cyanneon/40 text-left text-white flex items-center gap-3">
+          <i class="fa-solid fa-house w-5 text-base text-cyanneon"></i>
+          <div><p class="font-bold">ホーム画面に戻る（卓は維持）</p><p class="text-[10px] text-slate-400">前回の部屋からすぐ再入室可能</p></div>
+        </button>
+
+        <button id="drawerResetGameBtn" onclick="hostResetToLobby()" class="hidden w-full py-3 px-3.5 cyber-clip-sm bg-cyberbg border border-amber-500/60 text-left text-amber-400 flex items-center gap-3">
+          <i class="fa-solid fa-power-off w-5 text-base"></i>
+          <div><p class="font-bold">【マスター】ロビーへリセット</p><p class="text-[10px] text-slate-400">ゲームを中断してやり直す</p></div>
+        </button>
+
+        <div class="pt-3 border-t border-slate-800">
+          <button onclick="confirmLogoutAndAbandon()" class="w-full py-3 px-3.5 cyber-clip-sm bg-reddanger/15 border border-reddanger text-left text-reddanger flex items-center gap-3">
+            <i class="fa-solid fa-right-from-bracket w-5 text-base"></i>
+            <div>
+              <p class="font-bold">サインインまで戻る</p>
+              <p class="text-[10px] text-red-300/80">卓を放棄してログアウト</p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB: RULES -->
+      <div id="drawerTabRules" class="hidden space-y-2.5 leading-relaxed">
+        <div class="border border-cyanneon/40 bg-cyberbg p-3 space-y-1.5">
+          <h4 class="font-mono font-bold text-cyanneon">1. 勝利条件</h4>
+          <p><strong class="text-cyanneon">ポリス（解除班）:</strong> 山札にある「<strong>解除成功（DEFUSE）</strong>」を参加人数と同じ枚数めくると勝利！</p>
+          <p><strong class="text-reddanger">ボマー（爆破犯）:</strong> 「<strong>BOOM!!（ボム）</strong>」をめくらせる、または<strong>規定ラウンド終了までに解除させない</strong>と勝利！</p>
+        </div>
+        <div class="border border-yellowneon/40 bg-cyberbg p-3 space-y-1.5">
+          <h4 class="font-mono font-bold text-yellowneon">2. ゲームの流れ</h4>
+          <p><strong>① 役職チラ見＆手札確認:</strong> 自分の陣営を長押しで確認。手札は「内訳（枚数）」のみ分かります。</p>
+          <p><strong>② 宣言＆心理戦:</strong> 嘘でも本当でも良いので「解除2枚あるよ！」など宣言して推理します。</p>
+          <p><strong>③ ニッパーで切断:</strong> ニッパーを持つ人が、自分以外の伏せカードを1枚カット。切られた人にニッパーが移ります。</p>
+          <p><strong>④ ラウンド終了:</strong> 全員分カットしたら残った伏せカードを回収・シャッフルして1枚減らして再配布（5→4→3→2枚）。</p>
+        </div>
+        <div class="border border-magentaneon/40 bg-cyberbg p-3">
+          <h4 class="font-mono font-bold text-magentaneon mb-1.5">3. 役職とカード枚数（4〜8人）</h4>
+          <table class="w-full text-[11px] font-mono text-center">
+            <thead>
+              <tr class="border-b border-slate-700 text-cyanneon">
+                <th class="py-1">人数</th><th>ポリス</th><th>ボマー</th><th>解除</th><th>ボム</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-300">
+              <tr><td class="py-1 font-bold text-white">4人</td><td>3</td><td class="text-reddanger">1〜2</td><td>4</td><td>1</td></tr>
+              <tr><td class="py-1 font-bold text-white">5人</td><td>3</td><td class="text-reddanger">2</td><td>5</td><td>1</td></tr>
+              <tr><td class="py-1 font-bold text-white">6人</td><td>4</td><td class="text-reddanger">2</td><td>6</td><td>1</td></tr>
+              <tr><td class="py-1 font-bold text-white">7人</td><td>4</td><td class="text-reddanger">3</td><td>7</td><td>1</td></tr>
+              <tr><td class="py-1 font-bold text-white">8人</td><td>5</td><td class="text-reddanger">3</td><td>8</td><td>1</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB: IMAGE POPUP TEST -->
+      <div id="drawerTabTest" class="hidden space-y-2.5 font-mono">
+        <p class="text-[11px] text-slate-400">5枚のカードイラストのポップアップ表示をその場で確認できます。</p>
+        <button onclick="openRolePopup('bomber', false)" class="w-full py-2.5 px-3 bg-magentaneon/15 border border-magentaneon text-magentaneon font-bold text-left">
+          <i class="fa-solid fa-bomb mr-2"></i> ボマー（1000038023.jpg）
+        </button>
+        <button onclick="openRolePopup('police', false)" class="w-full py-2.5 px-3 bg-cyanneon/15 border border-cyanneon text-cyanneon font-bold text-left">
+          <i class="fa-solid fa-shield-halved mr-2"></i> ポリス（1000038024.jpg）
+        </button>
+        <button onclick="showCutPopup('defuse', 'テスト', '相手')" class="w-full py-2.5 px-3 bg-emerald-500/15 border border-emerald-400 text-emerald-300 font-bold text-left">
+          <i class="fa-solid fa-check-circle mr-2"></i> 解除成功！！（1000038025.jpg）
+        </button>
+        <button onclick="showCutPopup('bomb', 'テスト', '相手')" class="w-full py-2.5 px-3 bg-reddanger/15 border border-reddanger text-reddanger font-bold text-left">
+          <i class="fa-solid fa-fire mr-2"></i> BOOM！！（1000038026.jpg）
+        </button>
+        <button onclick="showCutPopup('safe', 'テスト', '相手')" class="w-full py-2.5 px-3 bg-yellowneon/15 border border-yellowneon text-yellowneon font-bold text-left">
+          <i class="fa-solid fa-ban mr-2"></i> しーん…（1000038027.jpg）
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== 役職チラ見ポップアップ ==================== -->
+  <div id="rolePopupOverlay" onclick="closeRolePopupIfClick()" class="hidden fixed inset-0 z-[80] bg-black/88 backdrop-blur-sm flex items-center justify-center p-5">
+    <div id="rolePopupCard" class="relative w-full max-w-xs cyber-clip overflow-hidden border-2 bg-cyberpanel animate-pop-in">
+      <img id="rolePopupImg" src="" alt="役職カード" class="w-full h-auto block object-cover" onerror="handleRoleImgError()" />
+      <!-- 画像未読み込み時フォールバック -->
+      <div id="rolePopupFallback" class="hidden p-8 text-center space-y-3">
+        <div id="roleFallbackIcon" class="text-6xl"></div>
+        <h3 id="roleFallbackTitle" class="font-display text-3xl font-black tracking-widest"></h3>
+        <p id="roleFallbackSub" class="font-mono text-xs text-slate-300"></p>
+      </div>
+      <div id="rolePopupHint" class="bg-black/80 text-center py-2 text-[11px] font-mono text-slate-300">
+        指を離すと閉じます
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ニッパー切断カットインポップアップ ==================== -->
+  <div id="cutPopupOverlay" onclick="closeCutPopup()" class="hidden fixed inset-0 z-[85] bg-black/85 backdrop-blur-sm flex items-center justify-center p-5">
+    <div id="cutPopupBox" class="relative w-full max-w-xs cyber-clip overflow-hidden border-2 bg-cyberpanel text-center">
+      <img id="cutPopupImg" src="" alt="カット結果" class="w-full h-auto block object-cover" onerror="handleCutImgError()" />
+      <!-- 画像未読み込み時フォールバック -->
+      <div id="cutPopupFallback" class="hidden p-8 text-center space-y-3">
+        <div id="cutFallbackIcon" class="text-6xl"></div>
+        <h3 id="cutFallbackTitle" class="font-display text-3xl font-black tracking-widest"></h3>
+        <p id="cutFallbackSub" class="font-mono text-xs text-slate-300"></p>
+      </div>
+      <div class="bg-cyberbg/95 px-4 py-2.5 border-t border-white/10 flex items-center justify-between gap-2">
+        <span id="cutPopupCaption" class="font-mono text-xs text-slate-200 truncate">---</span>
+        <button onclick="closeCutPopup()" class="px-3 py-1 bg-cyanneon text-cyberbg font-mono font-bold text-xs shrink-0">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    /*************************************************************************
+     * ▼▼▼ 1. Firebase 設定（オンライン対戦時はご自身の値に差し替え） ▼▼▼
+     *************************************************************************/
+    const firebaseConfig = {
+  apiKey: "AIzaSyCvBKFwYfP-xG_HO3pT3xBvFfqswfu2qiM",
+  authDomain: "quiz-c6e40.firebaseapp.com",
+  projectId: "quiz-c6e40",
+  storageBucket: "quiz-c6e40.firebasestorage.app",
+  messagingSenderId: "1032003567250",
+  appId: "1:1032003567250:web:52d6344fafe82756fcb04b"
+};
+
+    /*************************************************************************
+     * ▼▼▼ 2. カードイラストのパス設定（index.htmlと同階層に配置） ▼▼▼
+     *************************************************************************/
+    const CARD_IMAGES = {
+      bomber: '1000038023.jpg',
+      police: '1000038024.jpg',
+      defuse: '1000038025.jpg',
+      bomb:   '1000038026.jpg',
+      safe:   '1000038027.jpg'
+    };
+
+    const isFirebaseConfigured =
+      firebaseConfig.apiKey &&
+      firebaseConfig.apiKey !== "YOUR_API_KEY" &&
+      firebaseConfig.projectId !== "YOUR_PROJECT_ID";
+
+    let useDemoMode = !isFirebaseConfigured;
+    let db = null;
+    let unsubscribeRoom = null;
+
+    if (isFirebaseConfigured) {
+      try {
+        firebase.initializeApp(firebaseConfig);
+        db = firebase.firestore();
+      } catch (e) {
+        console.error(e);
+        useDemoMode = true;
+      }
+    }
+
+    /*************************************************************************
+     * ▼▼▼ 状態・セッション管理 ▼▼▼
+     *************************************************************************/
+    const STORAGE_KEY_SESSION = 'timebomb_cyber_session_v2';
+    const STORAGE_KEY_DEMO_ROOMS = 'timebomb_cyber_demo_rooms_v2';
+
+    let session = { roomCode: null, playerId: null, playerName: null, isHost: false };
+    let currentRoom = null;
+    let isRolePeeking = false;
+    let rolePopupClickToClose = false;
+    let activeRolePopupType = 'police';
+    let activeCutPopupType = 'safe';
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateModeBadge();
+      checkUrlRoomCode();
+      loadSavedSession();
+    });
+
+    function updateModeBadge() {
+      const badge = document.getElementById('homeModeBadge');
+      const status = document.getElementById('homeReadyStatus');
+      if (useDemoMode) {
+        badge.textContent = 'DEMO MODE（ローカル）';
+        badge.className = 'inline-block mt-1 text-[9px] font-mono px-1.5 py-0.5 bg-yellowneon/15 text-yellowneon border border-yellowneon/50 tracking-wider';
+        status.textContent = '準備OK！（DEMOモード：BOT追加で1人テスト可能）';
+      } else {
+        badge.textContent = 'ONLINE（Firebase）';
+        badge.className = 'inline-block mt-1 text-[9px] font-mono px-1.5 py-0.5 bg-cyanneon/15 text-cyanneon border border-cyanneon/60 tracking-wider';
+        status.textContent = '準備OK！（オンラインリアルタイム同期中）';
+      }
+    }
+
+    function checkUrlRoomCode() {
+      const params = new URLSearchParams(window.location.search);
+      const r = params.get('room');
+      if (r) document.getElementById('inputRoomCode').value = r.toUpperCase();
+    }
+
+    function loadSavedSession() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_SESSION);
+        if (!raw) {
+          document.getElementById('savedSessionCard').classList.add('hidden');
+          return;
+        }
+        const saved = JSON.parse(raw);
+        if (saved && saved.roomCode && saved.playerName) {
+          document.getElementById('savedRoomCode').textContent = saved.roomCode;
+          document.getElementById('inputPlayerName').value = saved.playerName;
+          document.getElementById('savedSessionCard').classList.remove('hidden');
+        }
+      } catch { }
+    }
+
+    function saveSession(roomCode, playerId, playerName, isHost) {
+      session = { roomCode, playerId, playerName, isHost };
+      localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(session));
+    }
+
+    function generateId() {
+      return 'ag_' + Math.random().toString(36).substring(2, 9);
+    }
+
+    function generateRoomCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function shuffleArray(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    /*************************************************************************
+     * ▼▼▼ DBラッパー（Firestore / localStorage DEMO） ▼▼▼
+     *************************************************************************/
+    function getDemoRooms() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY_DEMO_ROOMS) || '{}'); }
+      catch { return {}; }
+    }
+
+    async function fetchRoom(code) {
+      if (useDemoMode) return getDemoRooms()[code] || null;
+      const doc = await db.collection('timebomb_cyber_rooms').doc(code).get();
+      return doc.exists ? doc.data() : null;
+    }
+
+    async function setRoom(code, data) {
+      if (useDemoMode) {
+        const rooms = getDemoRooms();
+        rooms[code] = data;
+        localStorage.setItem(STORAGE_KEY_DEMO_ROOMS, JSON.stringify(rooms));
+        onRoomSnapshot(data);
+      } else {
+        await db.collection('timebomb_cyber_rooms').doc(code).set(data);
+      }
+    }
+
+    async function updateRoom(code, patch) {
+      if (useDemoMode) {
+        const rooms = getDemoRooms();
+        if (!rooms[code]) return;
+        rooms[code] = { ...rooms[code], ...patch, updatedAt: Date.now() };
+        localStorage.setItem(STORAGE_KEY_DEMO_ROOMS, JSON.stringify(rooms));
+        onRoomSnapshot(rooms[code]);
+      } else {
+        await db.collection('timebomb_cyber_rooms').doc(code).update({ ...patch, updatedAt: Date.now() });
+      }
+    }
+
+    function subscribeRoom(code) {
+      if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+      if (useDemoMode) {
+        fetchRoom(code).then(d => { if (d) onRoomSnapshot(d); });
+        const handler = (e) => {
+          if (e.key === STORAGE_KEY_DEMO_ROOMS) {
+            const d = getDemoRooms()[code];
+            if (d) onRoomSnapshot(d);
+          }
+        };
+        window.addEventListener('storage', handler);
+        unsubscribeRoom = () => window.removeEventListener('storage', handler);
+      } else {
+        unsubscribeRoom = db.collection('timebomb_cyber_rooms').doc(code).onSnapshot(doc => {
+          if (doc.exists) onRoomSnapshot(doc.data());
+          else {
+            showToast('部屋が解散または削除されました', 'error');
+            goHomeKeepRoom();
+          }
+        });
+      }
+    }
+
+    async function manualSync() {
+      if (!session.roomCode) return showToast('部屋に参加していません', 'warning');
+      const data = await fetchRoom(session.roomCode);
+      if (data) {
+        onRoomSnapshot(data);
+        showToast('最新状態に更新しました', 'success');
+      } else {
+        showToast('部屋データが見つかりません', 'error');
+      }
+    }
+
+    /*************************************************************************
+     * ▼▼▼ 部屋作成・入室・再入室・ホーム復帰・ログアウト ▼▼▼
+     *************************************************************************/
+    async function createRoom() {
+      const name = document.getElementById('inputPlayerName').value.trim();
+      if (!name) return showToast('ニックネームを入力してください', 'warning');
+      const code = generateRoomCode();
+      const playerId = generateId();
+      const room = {
+        code,
+        hostId: playerId,
+        status: 'lobby',
+        players: [{ id: playerId, name, isBot: false }],
+        settings: { initialHand: 5, roleMode: 'standard' },
+        game: null,
+        updatedAt: Date.now()
+      };
+      await setRoom(code, room);
+      saveSession(code, playerId, name, true);
+      subscribeRoom(code);
+      showToast(`ルーム ${code} を作成しました`, 'success');
+    }
+
+    async function joinRoom() {
+      const name = document.getElementById('inputPlayerName').value.trim();
+      const code = document.getElementById('inputRoomCode').value.replace(/\s+/g, '').toUpperCase();
+      if (!name) return showToast('ニックネームを入力してください', 'warning');
+      if (!code) return showToast('ルームコードを入力してください', 'warning');
+
+      const room = await fetchRoom(code);
+      if (!room) return showToast(`ルーム ${code} が見つかりません`, 'error');
+
+      let player = room.players.find(p => p.name === name);
+      if (room.status !== 'lobby') {
+        if (player) {
+          saveSession(code, player.id, player.name, player.id === room.hostId);
+          subscribeRoom(code);
+          return showToast('進行中の卓に復帰しました', 'success');
+        }
+        return showToast('この卓は既にゲーム進行中です', 'warning');
+      }
+
+      if (!player) {
+        player = { id: generateId(), name, isBot: false };
+        await updateRoom(code, { players: [...room.players, player] });
+      }
+      saveSession(code, player.id, player.name, player.id === room.hostId);
+      subscribeRoom(code);
+      showToast(`ルーム ${code} に入室しました`, 'success');
+    }
+
+    async function reenterSavedSession(asMaster) {
+      const raw = localStorage.getItem(STORAGE_KEY_SESSION);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const room = await fetchRoom(saved.roomCode);
+      if (!room) {
+        showToast('前回の部屋が見つかりませんでした', 'error');
+        return;
+      }
+      if (asMaster) {
+        await updateRoom(room.code, { hostId: saved.playerId });
+        saveSession(saved.roomCode, saved.playerId, saved.playerName, true);
+        showToast('マスター権限で再入室しました', 'success');
+      } else {
+        saveSession(saved.roomCode, saved.playerId, saved.playerName, room.hostId === saved.playerId);
+        showToast('再入室しました', 'success');
+      }
+      subscribeRoom(saved.roomCode);
+    }
+
+    function goHomeKeepRoom() {
+      closeDrawer();
+      if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+      currentRoom = null;
+      showScreen('screenHome');
+      loadSavedSession();
+    }
+
+    function confirmLogoutAndAbandon() {
+      closeDrawer();
+      const ok = window.confirm('卓を放棄してサインイン画面に戻りますか？\n（前回の部屋の履歴もクリアされます）');
+      if (!ok) return;
+      if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+      localStorage.removeItem(STORAGE_KEY_SESSION);
+      session = { roomCode: null, playerId: null, playerName: null, isHost: false };
+      currentRoom = null;
+      document.getElementById('inputPlayerName').value = '';
+      document.getElementById('inputRoomCode').value = '';
+      document.getElementById('savedSessionCard').classList.add('hidden');
+      showScreen('screenHome');
+      showToast('ログアウトしました', 'info');
+    }
+
+    async function addDemoBot() {
+      if (!currentRoom || !useDemoMode) return;
+      const names = ['ZERO', 'NOVA', 'CIPHER', 'VALK', 'ECHO', 'NYX', 'VEX'];
+      const n = currentRoom.players.filter(p => p.isBot).length;
+      await updateRoom(currentRoom.code, {
+        players: [...currentRoom.players, { id: generateId(), name: names[n % names.length] + '_BOT', isBot: true }]
+      });
+    }
+
+    async function hostResetToLobby() {
+      if (!currentRoom || currentRoom.hostId !== session.playerId) return;
+      closeDrawer();
+      if (!window.confirm('ゲームを中断し、ロビー画面に戻しますか？')) return;
+      await updateRoom(currentRoom.code, { status: 'lobby', game: null });
+      showToast('ロビーに戻しました', 'info');
+    }
+
+    /*************************************************************************
+     * ▼▼▼ ゲーム進行ロジック ▼▼▼
+     *************************************************************************/
+    function getBomberCount(n, mode) {
+      if (mode === '1bomber') return 1;
+      if (mode === '2bomber') return Math.min(2, Math.max(1, n - 1));
+      if (n <= 4) return 1;
+      if (n <= 6) return 2;
+      return 3;
+    }
+
+    async function startGame() {
+      if (!currentRoom) return;
+      const players = currentRoom.players;
+      if (players.length < 2) return showToast('2人以上で開始できます（DEMOはBOT追加可）', 'warning');
+
+      const initialHand = parseInt(document.getElementById('settingInitialHand').value, 10) || 5;
+      const roleMode = document.getElementById('settingRoleMode').value || 'standard';
+      const maxRounds = Math.max(1, initialHand - 1);
+      const n = players.length;
+
+      const bomberCount = getBomberCount(n, roleMode);
+      const rolesArr = shuffleArray([...Array(bomberCount).fill('bomber'), ...Array(n - bomberCount).fill('police')]);
+      const roles = {};
+      players.forEach((p, i) => { roles[p.id] = rolesArr[i]; });
+
+      const defuseTotal = n;
+      const bombTotal = 1;
+      const safeTotal = Math.max(0, n * initialHand - defuseTotal - bombTotal);
+      const deck = [...Array(defuseTotal).fill('defuse'), ...Array(bombTotal).fill('bomb'), ...Array(safeTotal).fill('safe')];
+      const hands = dealCards(players, deck, initialHand);
+      const first = players[Math.floor(Math.random() * n)];
+
+      await updateRoom(currentRoom.code, {
+        status: 'playing',
+        settings: { initialHand, roleMode },
+        game: {
+          round: 1,
+          maxRounds,
+          initialHand,
+          cutsThisRound: 0,
+          defuseTotal,
+          defusedCount: 0,
+          turnPlayerId: first.id,
+          roles,
+          hands,
+          winner: null,
+          winReason: '',
+          logs: [`[SYS] R1開始 / ニッパー: ${first.name}`]
+        }
+      });
+    }
+
+    function dealCards(players, deck, count) {
+      const shuffled = shuffleArray(deck);
+      const hands = {};
+      let i = 0;
+      players.forEach(p => {
+        hands[p.id] = [];
+        for (let c = 0; c < count; c++) {
+          if (i < shuffled.length) hands[p.id].push({ type: shuffled[i++], revealed: false });
+        }
+      });
+      return hands;
+    }
+
+    async function sendDeclaration() {
+      if (!currentRoom || currentRoom.status !== 'playing') return;
+      const input = document.getElementById('inputDeclare');
+      const text = input.value.trim();
+      if (!text) return;
+      const me = currentRoom.players.find(p => p.id === session.playerId);
+      const logs = [...currentRoom.game.logs, `[宣言] ${me.name}: 「${text}」`].slice(-30);
+      input.value = '';
+      await updateRoom(currentRoom.code, { game: { ...currentRoom.game, logs } });
+    }
+
+    async function cutCard(targetId, cardIdx) {
+      if (!currentRoom || currentRoom.status !== 'playing') return;
+      const g = currentRoom.game;
+      if (g.turnPlayerId !== session.playerId) return showToast('あなたのターンではありません', 'warning');
+      if (targetId === session.playerId) return showToast('自分の導線は切れません', 'warning');
+
+      const hand = g.hands[targetId];
+      if (!hand || !hand[cardIdx] || hand[cardIdx].revealed) return;
+
+      const cutter = currentRoom.players.find(p => p.id === session.playerId);
+      const target = currentRoom.players.find(p => p.id === targetId);
+      const card = hand[cardIdx];
+
+      const newHands = JSON.parse(JSON.stringify(g.hands));
+      newHands[targetId][cardIdx].revealed = true;
+
+      let defusedCount = g.defusedCount;
+      let cutsThisRound = g.cutsThisRound + 1;
+      let round = g.round;
+      let winner = null;
+      let winReason = '';
+      const logs = [...g.logs];
+
+      const lbl = card.type === 'defuse' ? '解除成功!!' : card.type === 'bomb' ? 'BOOM!!' : 'しーん…';
+      logs.push(`[CUT] ${cutter.name} → ${target.name}: ${lbl}`);
+
+      if (card.type === 'defuse') {
+        defusedCount++;
+        if (defusedCount >= g.defuseTotal) {
+          winner = 'police';
+          winReason = `解除カードをすべて(${g.defuseTotal}枚)見つけました！`;
+        }
+      } else if (card.type === 'bomb') {
+        winner = 'bomber';
+        winReason = `${cutter.name} がボムを起動させてしまいました！`;
+      }
+
+      if (!winner && cutsThisRound >= currentRoom.players.length) {
+        if (round >= g.maxRounds) {
+          winner = 'bomber';
+          winReason = '時間切れにより爆弾が起爆しました！';
+        } else {
+          const remaining = [];
+          currentRoom.players.forEach(p => {
+            newHands[p.id].forEach(c => { if (!c.revealed) remaining.push(c.type); });
+          });
+          round++;
+          cutsThisRound = 0;
+          const nextCount = Math.max(1, g.initialHand - (round - 1));
+          Object.assign(newHands, dealCards(currentRoom.players, remaining, nextCount));
+          logs.push(`[SYS] --- R${round} 開始 (各${nextCount}枚) ---`);
+        }
+      }
+
+      showCutPopup(card.type, cutter.name, target.name);
+
+      await updateRoom(currentRoom.code, {
+        status: winner ? 'ended' : 'playing',
+        game: {
+          ...g,
+          hands: newHands,
+          defusedCount,
+          cutsThisRound,
+          round,
+          turnPlayerId: targetId,
+          winner,
+          winReason,
+          logs: logs.slice(-30)
+        }
+      });
+    }
+
+    async function playAgain() {
+      if (!currentRoom || currentRoom.hostId !== session.playerId) return;
+      await updateRoom(currentRoom.code, { status: 'lobby', game: null });
+    }
+
+    /*************************************************************************
+     * ▼▼▼ 画面描画 ▼▼▼
+     *************************************************************************/
+    function onRoomSnapshot(room) {
+      currentRoom = room;
+      const isHost = room.hostId === session.playerId;
+      document.getElementById('drawerResetGameBtn').classList.toggle('hidden', !(isHost && room.status === 'playing'));
+
+      if (room.status === 'lobby') {
+        showScreen('screenLobby');
+        renderLobby(room);
+      } else if (room.status === 'playing') {
+        showScreen('screenGame');
+        renderGame(room);
+      } else if (room.status === 'ended') {
+        showScreen('screenResult');
+        renderResult(room);
+      }
+    }
+
+    function showScreen(id) {
+      ['screenHome', 'screenLobby', 'screenGame', 'screenResult'].forEach(s => {
+        document.getElementById(s).classList.toggle('hidden', s !== id);
+      });
+    }
+
+    function renderLobby(room) {
+      const isHost = room.hostId === session.playerId;
+      document.getElementById('lobbyRoomCode').textContent = room.code;
+      document.getElementById('lobbyPlayerCount').textContent = room.players.length;
+      document.getElementById('btnAddBot').classList.toggle('hidden', !useDemoMode);
+
+      const shareUrl = getShareUrl();
+      document.getElementById('lobbyShareUrlText').textContent = shareUrl;
+      const qrBox = document.getElementById('lobbyQrContainer');
+      qrBox.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrBox, { text: shareUrl, width: 100, height: 100, colorDark: '#05050a', colorLight: '#ffffff' });
+      }
+
+      document.getElementById('lobbyPlayerList').innerHTML = room.players.map(p => {
+        const isMe = p.id === session.playerId;
+        const pHost = p.id === room.hostId;
+        return `
+          <div class="px-3 py-2.5 bg-cyberbg border ${isMe ? 'border-cyanneon' : 'border-slate-700'} flex items-center justify-between gap-2 font-mono">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full ${pHost ? 'bg-magentaneon' : 'bg-cyanneon'} shrink-0"></span>
+              <span class="text-sm font-bold text-white truncate">${escapeHtml(p.name)}${isMe ? ' (あなた)' : ''}</span>
+            </div>
+            ${pHost ? '<span class="text-[10px] px-2 py-0.5 bg-yellowneon/20 text-yellowneon border border-yellowneon/60 font-bold shrink-0">マスター</span>' : p.isBot ? '<span class="text-[10px] px-2 py-0.5 bg-slate-800 text-slate-300 shrink-0">BOT</span>' : ''}
+          </div>`;
+      }).join('');
+
+      document.getElementById('hostSettingsPanel').classList.toggle('hidden', !isHost);
+      document.getElementById('guestWaitingPanel').classList.toggle('hidden', isHost);
+    }
+
+    function renderGame(room) {
+      const g = room.game;
+      const amITurn = g.turnPlayerId === session.playerId;
+      const holder = room.players.find(p => p.id === g.turnPlayerId);
+
+      document.getElementById('gameRoomCode').textContent = room.code;
+      document.getElementById('statRound').textContent = g.round;
+      document.getElementById('statMaxRounds').textContent = g.maxRounds;
+      document.getElementById('statCutsLeft').textContent = Math.max(0, room.players.length - g.cutsThisRound);
+      document.getElementById('statDefused').textContent = g.defusedCount;
+      document.getElementById('statDefuseTotal').textContent = g.defuseTotal;
+      document.getElementById('statTurnHolder').textContent = holder ? holder.name : '---';
+
+      const banner = document.getElementById('turnBanner');
+      if (amITurn) {
+        banner.className = 'mt-2 px-2.5 py-1.5 text-center text-xs font-mono font-black border border-yellowneon bg-yellowneon/15 text-yellowneon animate-pulse-glow';
+        banner.innerHTML = '<i class="fa-solid fa-scissors mr-1"></i> あなたのターン！他の人のカードを1枚カット';
+      } else {
+        banner.className = 'mt-2 px-2.5 py-1.5 text-center text-xs font-mono font-bold border border-slate-700 bg-cyberbg text-slate-300';
+        banner.innerHTML = `${escapeHtml(holder ? holder.name : '')} がターゲットを選択中...`;
+      }
+
+      const myHand = g.hands[session.playerId] || [];
+      const cnt = { defuse: 0, bomb: 0, safe: 0 };
+      myHand.forEach(c => { if (!c.revealed) cnt[c.type]++; });
+      document.getElementById('myCountDefuse').textContent = cnt.defuse;
+      document.getElementById('myCountBomb').textContent = cnt.bomb;
+      document.getElementById('myCountSafe').textContent = cnt.safe;
+
+      document.getElementById('gamePlayersGrid').innerHTML = room.players.map(p => {
+        const isMe = p.id === session.playerId;
+        const hasCutter = p.id === g.turnPlayerId;
+        const hand = g.hands[p.id] || [];
+        const cardsHtml = hand.map((c, idx) => {
+          if (c.revealed) {
+            if (c.type === 'defuse') return `<div class="w-12 h-16 cyber-clip-sm bg-cyanneon/15 border border-cyanneon flex flex-col items-center justify-center text-cyanneon"><i class="fa-solid fa-shield-halved"></i><span class="text-[8px] font-mono font-bold mt-1">解除</span></div>`;
+            if (c.type === 'bomb') return `<div class="w-12 h-16 cyber-clip-sm bg-reddanger/20 border-2 border-reddanger flex flex-col items-center justify-center text-reddanger animate-blink-danger"><i class="fa-solid fa-bomb"></i><span class="text-[8px] font-mono font-bold mt-1">BOOM</span></div>`;
+            return `<div class="w-12 h-16 cyber-clip-sm bg-slate-900 border border-slate-600 flex flex-col items-center justify-center text-slate-400"><i class="fa-solid fa-ban"></i><span class="text-[8px] font-mono mt-1">しーん</span></div>`;
+          }
+          const canCut = amITurn && !isMe;
+          return `<button ${canCut ? `onclick="cutCard('${p.id}', ${idx})"` : 'disabled'} class="w-12 h-16 cyber-clip-sm card-circuit-back flex items-center justify-center ${canCut ? 'cuttable cursor-pointer' : 'opacity-80'}"><i class="fa-solid ${canCut ? 'fa-scissors text-yellowneon' : 'fa-microchip text-cyanneon/50'} text-sm"></i></button>`;
+        }).join('');
+
+        return `
+          <div class="cyber-clip-sm p-3 bg-cyberpanel border ${hasCutter ? 'border-yellowneon' : isMe ? 'border-cyanneon/60' : 'border-slate-700'}">
+            <div class="flex items-center justify-between mb-2 font-mono">
+              <span class="text-xs font-bold text-white">${escapeHtml(p.name)}${isMe ? ' <span class="text-cyanneon text-[10px]">(あなた)</span>' : ''}</span>
+              ${hasCutter ? '<span class="text-[9px] font-bold px-2 py-0.5 bg-yellowneon text-cyberbg"><i class="fa-solid fa-scissors"></i> ニッパー</span>' : ''}
+            </div>
+            <div class="flex flex-wrap gap-2">${cardsHtml}</div>
+          </div>`;
+      }).join('');
+
+      document.getElementById('gameLogList').innerHTML = [...g.logs].reverse().map(l => {
+        const cls = l.includes('BOOM') ? 'text-reddanger font-bold' : l.includes('解除成功') ? 'text-cyanneon font-bold' : l.includes('[宣言]') ? 'text-yellowneon' : 'text-slate-300';
+        return `<p class="border-b border-slate-800/70 pb-0.5 ${cls}">${escapeHtml(l)}</p>`;
+      }).join('');
+    }
+
+    function renderResult(room) {
+      const g = room.game;
+      const banner = document.getElementById('resultBanner');
+      const icon = document.getElementById('resultIcon');
+      const title = document.getElementById('resultTitle');
+      const reason = document.getElementById('resultReason');
+      if (g.winner === 'police') {
+        banner.className = 'cyber-clip-sm text-center p-5 border-cyan-glow bg-cyanneon/10';
+        icon.innerHTML = '<i class="fa-solid fa-shield-halved text-cyanneon"></i>';
+        title.textContent = 'POLICE WIN!';
+        title.className = 'font-display text-2xl font-black text-cyanneon';
+      } else {
+        banner.className = 'cyber-clip-sm text-center p-5 border-red-glow bg-reddanger/15 animate-blink-danger';
+        icon.innerHTML = '<i class="fa-solid fa-bomb text-reddanger"></i>';
+        title.textContent = 'BOMBER WIN!';
+        title.className = 'font-display text-2xl font-black text-reddanger';
+      }
+      reason.textContent = g.winReason;
+      document.getElementById('resultRolesList').innerHTML = room.players.map(p => {
+        const isPol = g.roles[p.id] === 'police';
+        return `<div class="p-2.5 bg-cyberbg border ${isPol ? 'border-cyanneon/50' : 'border-reddanger/60'} flex items-center justify-between font-mono text-xs"><span class="font-bold text-white">${escapeHtml(p.name)}</span><span class="px-2 py-0.5 font-bold ${isPol ? 'bg-cyanneon/20 text-cyanneon' : 'bg-reddanger/20 text-reddanger'}">${isPol ? 'ポリス' : 'ボマー'}</span></div>`;
+      }).join('');
+      document.getElementById('btnPlayAgain').classList.toggle('hidden', room.hostId !== session.playerId);
+    }
+
+    /*************************************************************************
+     * ▼▼▼ 役職チラ見（長押し）＆ ニッパー切断カットイン ▼▼▼
+     *************************************************************************/
+    function startPeekRole(e) {
+      if (e) e.preventDefault();
+      if (!currentRoom || currentRoom.status !== 'playing') return;
+      const role = currentRoom.game.roles[session.playerId];
+      isRolePeeking = true;
+      openRolePopup(role, true);
+    }
+
+    function endPeekRole() {
+      if (!isRolePeeking) return;
+      isRolePeeking = false;
+      document.getElementById('rolePopupOverlay').classList.add('hidden');
+    }
+
+    function openRolePopup(role, isHoldMode) {
+      activeRolePopupType = role;
+      rolePopupClickToClose = !isHoldMode;
+      const overlay = document.getElementById('rolePopupOverlay');
+      const card = document.getElementById('rolePopupCard');
+      const img = document.getElementById('rolePopupImg');
+      const fb = document.getElementById('rolePopupFallback');
+      const hint = document.getElementById('rolePopupHint');
+
+      card.className = role === 'bomber'
+        ? 'relative w-full max-w-xs cyber-clip overflow-hidden border-2 border-magentaneon bg-cyberpanel shadow-[0_0_28px_rgba(255,0,127,0.6)] animate-pop-in'
+        : 'relative w-full max-w-xs cyber-clip overflow-hidden border-2 border-cyanneon bg-cyberpanel shadow-[0_0_28px_rgba(0,243,255,0.6)] animate-pop-in';
+
+      hint.textContent = isHoldMode ? '指を離すと即座に閉じます' : '画面タップで閉じます（テスト表示）';
+      fb.classList.add('hidden');
+      img.classList.remove('hidden');
+      img.src = CARD_IMAGES[role];
+      overlay.classList.remove('hidden');
+    }
+
+    function closeRolePopupIfClick() {
+      if (rolePopupClickToClose) {
+        document.getElementById('rolePopupOverlay').classList.add('hidden');
+      }
+    }
+
+    function handleRoleImgError() {
+      document.getElementById('rolePopupImg').classList.add('hidden');
+      const fb = document.getElementById('rolePopupFallback');
+      const icon = document.getElementById('roleFallbackIcon');
+      const title = document.getElementById('roleFallbackTitle');
+      const sub = document.getElementById('roleFallbackSub');
+      if (activeRolePopupType === 'bomber') {
+        icon.innerHTML = '<i class="fa-solid fa-bomb text-magentaneon"></i>';
+        title.textContent = 'BOMBER';
+        title.className = 'font-display text-3xl font-black text-magentaneon';
+        sub.textContent = 'ボマー陣営 / 爆弾を爆発させろ！（画像: 1000038023.jpg）';
+      } else {
+        icon.innerHTML = '<i class="fa-solid fa-shield-halved text-cyanneon"></i>';
+        title.textContent = 'POLICE';
+        title.className = 'font-display text-3xl font-black text-cyanneon';
+        sub.textContent = 'ポリス陣営 / 爆弾を解除せよ！（画像: 1000038024.jpg）';
+      }
+      fb.classList.remove('hidden');
+    }
+
+    function showCutPopup(type, cutter, target) {
+      activeCutPopupType = type;
+      const overlay = document.getElementById('cutPopupOverlay');
+      const box = document.getElementById('cutPopupBox');
+      const img = document.getElementById('cutPopupImg');
+      const fb = document.getElementById('cutPopupFallback');
+      const caption = document.getElementById('cutPopupCaption');
+
+      const borderMap = {
+        defuse: 'border-emerald-400 shadow-[0_0_28px_rgba(16,185,129,0.55)] animate-pop-in',
+        bomb:   'border-reddanger shadow-[0_0_32px_rgba(255,23,68,0.85)] animate-shake-hard',
+        safe:   'border-yellowneon shadow-[0_0_24px_rgba(252,238,10,0.45)] animate-pop-in'
+      };
+      box.className = `relative w-full max-w-xs cyber-clip overflow-hidden border-2 bg-cyberpanel text-center ${borderMap[type] || borderMap.safe}`;
+      caption.textContent = `${cutter} → ${target}`;
+      fb.classList.add('hidden');
+      img.classList.remove('hidden');
+      img.src = CARD_IMAGES[type];
+      overlay.classList.remove('hidden');
+    }
+
+    function closeCutPopup() {
+      document.getElementById('cutPopupOverlay').classList.add('hidden');
+    }
+
+    function handleCutImgError() {
+      document.getElementById('cutPopupImg').classList.add('hidden');
+      const fb = document.getElementById('cutPopupFallback');
+      const icon = document.getElementById('cutFallbackIcon');
+      const title = document.getElementById('cutFallbackTitle');
+      const sub = document.getElementById('cutFallbackSub');
+      if (activeCutPopupType === 'defuse') {
+        icon.innerHTML = '<i class="fa-solid fa-shield-halved text-emerald-400"></i>';
+        title.textContent = '解除成功！！';
+        title.className = 'font-display text-3xl font-black text-emerald-400';
+        sub.textContent = '画像: 1000038025.jpg';
+      } else if (activeCutPopupType === 'bomb') {
+        icon.innerHTML = '<i class="fa-solid fa-bomb text-reddanger"></i>';
+        title.textContent = 'BOOM！！';
+        title.className = 'font-display text-3xl font-black text-reddanger';
+        sub.textContent = '画像: 1000038026.jpg';
+      } else {
+        icon.innerHTML = '<i class="fa-solid fa-ban text-yellowneon"></i>';
+        title.textContent = 'しーん…';
+        title.className = 'font-display text-3xl font-black text-yellowneon';
+        sub.textContent = '画像: 1000038027.jpg';
+      }
+      fb.classList.remove('hidden');
+    }
+
+    /*************************************************************************
+     * ▼▼▼ ドロワー・共有・ユーティリティ ▼▼▼
+     *************************************************************************/
+    function openDrawer() {
+      const bd = document.getElementById('drawerBackdrop');
+      const pn = document.getElementById('drawerPanel');
+      bd.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        bd.classList.remove('opacity-0');
+        pn.classList.remove('translate-x-full');
+      });
+    }
+
+    function closeDrawer() {
+      const bd = document.getElementById('drawerBackdrop');
+      const pn = document.getElementById('drawerPanel');
+      bd.classList.add('opacity-0');
+      pn.classList.add('translate-x-full');
+      setTimeout(() => bd.classList.add('hidden'), 260);
+    }
+
+    function switchDrawerTab(tab) {
+      ['actions', 'rules', 'test'].forEach(t => {
+        const cap = t.charAt(0).toUpperCase() + t.slice(1);
+        const active = t === tab;
+        document.getElementById('tabBtn' + cap).className = active
+          ? 'py-2.5 text-center border-b-2 border-cyanneon text-cyanneon bg-cyanneon/10 font-bold'
+          : 'py-2.5 text-center border-b-2 border-transparent text-slate-400';
+        document.getElementById('drawerTab' + cap).classList.toggle('hidden', !active);
+      });
+    }
+
+    function getShareUrl() {
+      const url = new URL(window.location.href);
+      if (currentRoom) url.searchParams.set('room', currentRoom.code);
+      return url.toString();
+    }
+
+    function copyRoomLink() {
+      const url = getShareUrl();
+      const input = document.createElement('input');
+      input.value = url;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      document.body.removeChild(input);
+      showToast('招待URLをコピーしました', 'success');
+    }
+
+    function shareToLine() {
+      const url = getShareUrl();
+      const text = encodeURIComponent(`タイムボム（サイバーパンク版）で遊ぼう！\nルーム: ${currentRoom ? currentRoom.code : ''}\n${url}`);
+      window.open(`https://line.me/R/msg/text/?${text}`, '_blank', 'noopener');
+    }
+
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'border-cyanneon text-cyanneon bg-cyberbg/95',
+        error: 'border-reddanger text-reddanger bg-cyberbg/95',
+        warning: 'border-yellowneon text-yellowneon bg-cyberbg/95',
+        info: 'border-magentaneon text-magentaneon bg-cyberbg/95'
+      };
+      el.className = `pointer-events-auto cyber-clip-sm px-4 py-2 border text-xs font-mono font-bold shadow-lg animate-fade-in ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 2500);
+    }
+
+    function escapeHtml(s) {
+      if (!s) return '';
+      return s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+  </script>
+</body>
+</html>
