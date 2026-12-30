@@ -669,6 +669,13 @@
     /*************************************************************************
      * ▼▼▼ 状態・セッション管理 ▼▼▼
      *************************************************************************/
+    const MASTER_PASSWORD = "soeta";
+    function verifyMasterPassword() {
+      const input = window.prompt('マスターパスワードを入力してください');
+      if (input === null) return false;
+      if (input !== MASTER_PASSWORD) { showToast('マスターパスワードが違います', 'error'); return false; }
+      return true;
+    }
     const STORAGE_KEY_SESSION = 'timebomb_cyber_session_v2';
     const STORAGE_KEY_DEMO_ROOMS = 'timebomb_cyber_demo_rooms_v2';
 
@@ -820,6 +827,7 @@
     async function createRoom() {
       const name = document.getElementById('inputPlayerName').value.trim();
       if (!name) return showToast('ニックネームを入力してください', 'warning');
+      if (!verifyMasterPassword()) return;
       const code = generateRoomCode();
       const playerId = generateId();
       const room = {
@@ -866,6 +874,7 @@
     }
 
     async function reenterSavedSession(asMaster) {
+      if (asMaster && !verifyMasterPassword()) return;
       const raw = localStorage.getItem(STORAGE_KEY_SESSION);
       if (!raw) return;
       const saved = JSON.parse(raw);
