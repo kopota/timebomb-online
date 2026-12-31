@@ -232,6 +232,13 @@
           新しく部屋をつくる（マスター）
         </button>
 
+        <!-- NPCで1人テスト（部屋作成＋NPC3人を自動追加） -->
+        <button onclick="startNpcTest()"
+          class="w-full py-3.5 cyber-clip-sm bg-gradient-to-r from-yellowneon to-[#f5c400] hover:brightness-110 text-cyberbg font-black text-sm sm:text-base tracking-wide shadow-[0_0_18px_rgba(252,238,10,0.4)] transition active:scale-[0.98] flex items-center justify-center gap-2">
+          🤖 NPCで試す（1人テスト）
+        </button>
+        <p class="text-center text-[11px] font-mono text-slate-400 -mt-3">押すと部屋を作ってNPC3人が自動で入ります。そのまま開始できます</p>
+
         <div class="border-t border-cyanneon/20"></div>
 
         <!-- 4桁のルームコードで入室（横並び） -->
@@ -831,25 +838,50 @@
     /*************************************************************************
      * ▼▼▼ 部屋作成・入室・再入室・ホーム復帰・ログアウト ▼▼▼
      *************************************************************************/
+    const NPC_NAMES = ['ZERO', 'NOVA', 'CIPHER', 'VALK', 'ECHO', 'NYX', 'VEX'];
+    function makeNpcPlayers(count, existingPlayers) {
+      const used = new Set((existingPlayers || []).map(p => p.name));
+      const npcs = [];
+      for (let i = 0; i < count; i++) {
+        let name = NPC_NAMES.map(n => n + '_NPC').find(n => !used.has(n));
+        if (!name) name = 'NPC' + (used.size + 1);
+        used.add(name);
+        npcs.push({ id: generateId(), name, isBot: true });
+      }
+      return npcs;
+    }
+
     async function createRoom() {
+      return createRoomInternal(0);
+    }
+
+    // ホームの「🤖 NPCで試す」: 部屋作成（パスワード認証は通常通り）→NPC3人入りロビーへ一気に進む
+    async function startNpcTest() {
+      const nameInput = document.getElementById('inputPlayerName');
+      if (!nameInput.value.trim()) nameInput.value = 'そえた';
+      return createRoomInternal(3);
+    }
+
+    async function createRoomInternal(npcCount) {
       const name = document.getElementById('inputPlayerName').value.trim();
       if (!name) return showToast('ニックネームを入力してください', 'warning');
       if (!verifyMasterPassword()) return;
       const code = generateRoomCode();
       const playerId = generateId();
+      const me = { id: playerId, name, isBot: false };
       const room = {
         code,
         hostId: playerId,
         status: 'lobby',
-        players: [{ id: playerId, name, isBot: false }],
+        players: [me, ...makeNpcPlayers(npcCount || 0, [me])],
         settings: { initialHand: 5, roleMode: 'standard' },
         game: null,
         updatedAt: Date.now()
       };
-      await setRoom(code, room);
       saveSession(code, playerId, name, true);
+      await setRoom(code, room);
       subscribeRoom(code);
-      showToast(`ルーム ${code} を作成しました`, 'success');
+      showToast(npcCount ? `NPC${npcCount}人入りでルーム ${code} を作成しました` : `ルーム ${code} を作成しました`, 'success');
     }
 
     async function joinRoom() {
@@ -928,12 +960,8 @@
       if (!currentRoom || currentRoom.status !== 'lobby') return;
       if (currentRoom.hostId !== session.playerId) return showToast('NPC追加はマスターのみです', 'warning');
       if (currentRoom.players.length >= 8) return showToast('最大8人までです', 'warning');
-      const names = ['ZERO', 'NOVA', 'CIPHER', 'VALK', 'ECHO', 'NYX', 'VEX'];
-      const used = new Set(currentRoom.players.map(p => p.name));
-      let name = names.map(n => n + '_NPC').find(n => !used.has(n));
-      if (!name) name = 'NPC' + (currentRoom.players.filter(p => p.isBot).length + 1);
       await updateRoom(currentRoom.code, {
-        players: [...currentRoom.players, { id: generateId(), name, isBot: true }]
+        players: [...currentRoom.players, ...makeNpcPlayers(1, currentRoom.players)]
       });
     }
     // 旧名の互換
