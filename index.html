@@ -329,9 +329,14 @@
           <h2 class="text-sm font-mono font-bold text-white flex items-center gap-2">
             <span>参加メンバー（<span id="lobbyPlayerCount" class="text-cyanneon">0</span>人）</span>
           </h2>
-          <button id="btnAddBot" onclick="addDemoBot()" class="hidden px-2.5 py-1.5 cyber-clip-sm bg-yellowneon/15 hover:bg-yellowneon/25 border border-yellowneon/70 text-yellowneon text-[10px] font-mono font-bold transition active:scale-95">
-            + DEMO用BOT追加
-          </button>
+          <div class="flex gap-1.5 shrink-0">
+            <button id="btnAddBot" onclick="addNpc()" class="hidden px-2.5 py-1.5 cyber-clip-sm bg-yellowneon/15 hover:bg-yellowneon/25 border border-yellowneon/70 text-yellowneon text-[10px] font-mono font-bold transition active:scale-95">
+              + NPC追加
+            </button>
+            <button id="btnRemoveBot" onclick="removeNpc()" class="hidden px-2.5 py-1.5 cyber-clip-sm bg-slate-800 hover:bg-slate-700 border border-slate-500 text-slate-200 text-[10px] font-mono font-bold transition active:scale-95">
+              − NPC削除
+            </button>
+          </div>
         </div>
 
         <div id="lobbyPlayerList" class="space-y-2"></div>
@@ -685,6 +690,8 @@
     let rolePopupClickToClose = false;
     let activeRolePopupType = 'police';
     let activeCutPopupType = 'safe';
+    let npcTimer = null;
+    let npcScheduledKey = '';
 
     window.addEventListener('DOMContentLoaded', () => {
       updateModeBadge();
@@ -917,12 +924,29 @@
       showToast('ログアウトしました', 'info');
     }
 
-    async function addDemoBot() {
-      if (!currentRoom || !useDemoMode) return;
+    async function addNpc() {
+      if (!currentRoom || currentRoom.status !== 'lobby') return;
+      if (currentRoom.hostId !== session.playerId) return showToast('NPC追加はマスターのみです', 'warning');
+      if (currentRoom.players.length >= 8) return showToast('最大8人までです', 'warning');
       const names = ['ZERO', 'NOVA', 'CIPHER', 'VALK', 'ECHO', 'NYX', 'VEX'];
-      const n = currentRoom.players.filter(p => p.isBot).length;
+      const used = new Set(currentRoom.players.map(p => p.name));
+      let name = names.map(n => n + '_NPC').find(n => !used.has(n));
+      if (!name) name = 'NPC' + (currentRoom.players.filter(p => p.isBot).length + 1);
       await updateRoom(currentRoom.code, {
-        players: [...currentRoom.players, { id: generateId(), name: names[n % names.length] + '_BOT', isBot: true }]
+        players: [...currentRoom.players, { id: generateId(), name, isBot: true }]
+      });
+    }
+    // 旧名の互換
+    async function addDemoBot() { return addNpc(); }
+
+    async function removeNpc() {
+      if (!currentRoom || currentRoom.status !== 'lobby') return;
+      if (currentRoom.hostId !== session.playerId) return showToast('NPC削除はマスターのみです', 'warning');
+      const bots = currentRoom.players.filter(p => p.isBot);
+      if (!bots.length) return showToast('NPCがいません', 'warning');
+      const last = bots[bots.length - 1];
+      await updateRoom(currentRoom.code, {
+        players: currentRoom.players.filter(p => p.id !== last.id)
       });
     }
 
@@ -948,7 +972,7 @@
     async function startGame() {
       if (!currentRoom) return;
       const players = currentRoom.players;
-      if (players.length < 2) return showToast('2人以上で開始できます（DEMOはBOT追加可）', 'warning');
+      if (players.length < 2) return showToast('2人以上で開始できます（NPC追加で1人テスト可）', 'warning');
 
       const initialHand = parseInt(document.getElementById('settingInitialHand').value, 10) || 5;
       const roleMode = document.getElementById('settingRoleMode').value || 'standard';
@@ -1013,14 +1037,20 @@
 
     async function cutCard(targetId, cardIdx) {
       if (!currentRoom || currentRoom.status !== 'playing') return;
+      if (currentRoom.game.turnPlayerId !== session.playerId) return showToast('あなたのターンではありません', 'warning');
+      return cutCardAs(session.playerId, targetId, cardIdx);
+    }
+
+    async function cutCardAs(cutterId, targetId, cardIdx) {
+      if (!currentRoom || currentRoom.status !== 'playing') return;
       const g = currentRoom.game;
-      if (g.turnPlayerId !== session.playerId) return showToast('あなたのターンではありません', 'warning');
-      if (targetId === session.playerId) return showToast('自分の導線は切れません', 'warning');
+      if (g.turnPlayerId !== cutterId) return;
+      if (targetId === cutterId) return;
 
       const hand = g.hands[targetId];
       if (!hand || !hand[cardIdx] || hand[cardIdx].revealed) return;
 
-      const cutter = currentRoom.players.find(p => p.id === session.playerId);
+      const cutter = currentRoom.players.find(p => p.id === cutterId);
       const target = currentRoom.players.find(p => p.id === targetId);
       const card = hand[cardIdx];
 
@@ -1034,6 +1064,11 @@
       let winReason = '';
       const logs = [...g.logs];
 
+      if (cutter.isBot) {
+        const myDefuse = (g.hands[cutterId] || []).filter(c => !c.revealed && c.type === 'defuse').length;
+        const claim = g.roles[cutterId] === 'bomber' ? Math.max(0, myDefuse + (Math.random() < 0.5 ? 1 : -1)) : myDefuse;
+        logs.push(`[宣言] ${cutter.name}: 「解除は${claim}枚あるよ」`);
+      }
       const lbl = card.type === 'defuse' ? '解除成功!!' : card.type === 'bomb' ? 'BOOM!!' : 'しーん…';
       logs.push(`[CUT] ${cutter.name} → ${target.name}: ${lbl}`);
 
@@ -1066,6 +1101,7 @@
       }
 
       showCutPopup(card.type, cutter.name, target.name);
+      if (cutter.isBot) setTimeout(closeCutPopup, 1400); // NPC連続手番でも止まらないよう自動で閉じる
 
       await updateRoom(currentRoom.code, {
         status: winner ? 'ended' : 'playing',
@@ -1091,6 +1127,31 @@
     /*************************************************************************
      * ▼▼▼ 画面描画 ▼▼▼
      *************************************************************************/
+    // NPCの番になったらマスター端末が自動でランダムに切る（進行停止防止）
+    function maybeScheduleNpc(room) {
+      if (!room || room.status !== 'playing' || !room.game || room.game.winner) return;
+      if (room.hostId !== session.playerId) return; // 実行はマスター端末のみ（二重実行防止）
+      const g = room.game;
+      const turn = room.players.find(p => p.id === g.turnPlayerId);
+      if (!turn || !turn.isBot) return;
+      const key = [room.code, g.round, g.cutsThisRound, g.defusedCount, g.turnPlayerId].join(':');
+      if (npcScheduledKey === key) return;
+      npcScheduledKey = key;
+      clearTimeout(npcTimer);
+      npcTimer = setTimeout(async () => {
+        const r = currentRoom;
+        if (!r || r.status !== 'playing' || r.hostId !== session.playerId) return;
+        const gg = r.game;
+        if (gg.turnPlayerId !== turn.id || gg.winner) return;
+        const targets = r.players.filter(p => p.id !== turn.id && (gg.hands[p.id] || []).some(c => !c.revealed));
+        if (!targets.length) return;
+        const target = targets[Math.floor(Math.random() * targets.length)];
+        const idxs = (gg.hands[target.id] || []).map((c, i) => c.revealed ? -1 : i).filter(i => i >= 0);
+        const idx = idxs[Math.floor(Math.random() * idxs.length)];
+        await cutCardAs(turn.id, target.id, idx);
+      }, 1100);
+    }
+
     function onRoomSnapshot(room) {
       currentRoom = room;
       const isHost = room.hostId === session.playerId;
@@ -1106,6 +1167,7 @@
         showScreen('screenResult');
         renderResult(room);
       }
+      maybeScheduleNpc(room);
     }
 
     function showScreen(id) {
@@ -1118,7 +1180,11 @@
       const isHost = room.hostId === session.playerId;
       document.getElementById('lobbyRoomCode').textContent = room.code;
       document.getElementById('lobbyPlayerCount').textContent = room.players.length;
-      document.getElementById('btnAddBot').classList.toggle('hidden', !useDemoMode);
+      document.getElementById('btnAddBot').classList.toggle('hidden', !isHost);
+      const rb = document.getElementById('btnRemoveBot');
+      rb.classList.toggle('hidden', !isHost);
+      rb.disabled = !room.players.some(p => p.isBot);
+      rb.classList.toggle('opacity-40', rb.disabled);
 
       const shareUrl = getShareUrl();
       document.getElementById('lobbyShareUrlText').textContent = shareUrl;
@@ -1137,7 +1203,7 @@
               <span class="w-2.5 h-2.5 rounded-full ${pHost ? 'bg-magentaneon' : 'bg-cyanneon'} shrink-0"></span>
               <span class="text-sm font-bold text-white truncate">${escapeHtml(p.name)}${isMe ? ' (あなた)' : ''}</span>
             </div>
-            ${pHost ? '<span class="text-[10px] px-2 py-0.5 bg-yellowneon/20 text-yellowneon border border-yellowneon/60 font-bold shrink-0">マスター</span>' : p.isBot ? '<span class="text-[10px] px-2 py-0.5 bg-slate-800 text-slate-300 shrink-0">BOT</span>' : ''}
+            ${pHost ? '<span class="text-[10px] px-2 py-0.5 bg-yellowneon/20 text-yellowneon border border-yellowneon/60 font-bold shrink-0">マスター</span>' : p.isBot ? '<span class="text-[10px] px-2 py-0.5 bg-slate-800 text-slate-300 shrink-0">NPC</span>' : ''}
           </div>`;
       }).join('');
 
@@ -1164,7 +1230,7 @@
         banner.innerHTML = '<i class="fa-solid fa-scissors mr-1"></i> あなたのターン！他の人のカードを1枚カット';
       } else {
         banner.className = 'mt-2 px-2.5 py-1.5 text-center text-xs font-mono font-bold border border-slate-700 bg-cyberbg text-slate-300';
-        banner.innerHTML = `${escapeHtml(holder ? holder.name : '')} がターゲットを選択中...`;
+        banner.innerHTML = holder && holder.isBot ? `🤖 ${escapeHtml(holder.name)}（NPC）が考え中...` : `${escapeHtml(holder ? holder.name : '')} がターゲットを選択中...`;
       }
 
       const myHand = g.hands[session.playerId] || [];
@@ -1192,7 +1258,7 @@
           <div class="cyber-clip-sm p-3 bg-cyberpanel border ${hasCutter ? 'border-yellowneon' : isMe ? 'border-cyanneon/60' : 'border-slate-700'}">
             <div class="flex items-center justify-between mb-2 font-mono">
               <span class="text-xs font-bold text-white">${escapeHtml(p.name)}${isMe ? ' <span class="text-cyanneon text-[10px]">(あなた)</span>' : ''}</span>
-              ${hasCutter ? '<span class="text-[9px] font-bold px-2 py-0.5 bg-yellowneon text-cyberbg"><i class="fa-solid fa-scissors"></i> ニッパー</span>' : ''}
+              ${p.isBot ? '<span class="text-[9px] px-1.5 py-0.5 bg-slate-800 text-slate-300">NPC</span>' : ''}${hasCutter ? '<span class="text-[9px] font-bold px-2 py-0.5 bg-yellowneon text-cyberbg"><i class="fa-solid fa-scissors"></i> ニッパー</span>' : ''}
             </div>
             <div class="flex flex-wrap gap-2">${cardsHtml}</div>
           </div>`;
